@@ -3,6 +3,33 @@
 - 官方已不再维护该软件，本人基于高分屏截图不全原因，优化并维护该软件，如有侵权请联系删除！
 
 ---
+## V3.5 版本修改的内容说明【这个版本完全是我自己根据需求让AI改的】
+具体内容可以看目录下的CHANGELOG.md 文档
+
+新增功能
+- 拖拽图片到「截取」按钮打开（Mainform.Designer.cs / Mainform.cs）
+  - button1 开启 AllowDrop；图片扩展名白名单过滤（png/jpg/jpeg/bmp/gif/webp/svg/psd/ico/tga/tif/tiff）；
+  - 松手后复用 ScrapBook.AddDragImageFileName 逐张生成悬浮参考图，非图片文件忽略。
+    
+- 右键菜单「打开参考图」（Mainform.cs）
+  - 加在主窗体与托盘共用的 setunaIconMenu 上，两处都显示；
+  - OpenFileDialog 默认打开系统「图片」文件夹，只列图片格式。
+    
+- 图片边界变形框（ScrapBase.cs）
+  - 四角拖拽：等比缩放，锚定对角，10%~200%；非等比框先收回等比再缩放；
+  - 四边拖拽：只改单边，外框宽高比任意（内区最小 24px），锚定对边；
+  - 图片在框内等比适配（contain）居中，留白填 #717171；透明背景选项开启时留白走透明键；
+  - 手柄 8 个（四角 + 四边中点），光标 ↖↘/↗↙/↕/↔。
+    
+- 「焦点缩放」（ScrapBase.cs / Mainform.cs）
+  - 图片右键菜单进入；滚轮向上放大、向下缩小，每格 1.2 倍，范围 10%~1000%；
+  - 以鼠标位置为缩放中心，窗口边框尺寸不变；缩小后不足区域填 #717171；
+  - 鼠标处 6px 纯红焦点圆点；鼠标移出图片窗口自动退出并保留当前显示比例（不写缓存，重开恢复 100%）；
+  - 期间禁用窗口拖动与变形框；通过 IMessageFilter 拦截 WM_MOUSEWHEEL。
+    
+- 「恢复原图大小」（ScrapBase.cs / Mainform.cs）
+  - 位于图片右键菜单「焦点缩放」下方；退出焦点缩放视图并清除自由变形，恢复原图像素尺寸（1:1、原比例），左上角位置不变。
+ 
 
 ## 介绍
 A best screenshot small tool (support high dpi screenshots) 
