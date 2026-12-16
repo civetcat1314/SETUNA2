@@ -1,7 +1,7 @@
 # SETUNA2 — civetcat1314 fork（参考图增强版）
 
 > 本仓库 fork 自 [tylearymf/SETUNA2](https://github.com/tylearymf/SETUNA2)。
-> 当前开发分支：`feature/reference-image-enhancements`（基于 `master`）。
+> 当前开发分支：`master`（功能已在 `feature/reference-image-enhancements` 完成并合并）。
 > 迭代目标：在原截图工具基础上，增强「参考图」的打开、缩放与焦点查看能力。
 
 ## 本次迭代功能（v3.5）
@@ -26,8 +26,6 @@
   msbuild SETUNA.sln /p:Configuration=Debug /p:Platform=x86
   ```
 - **分支策略**：`master` 保持与上游同步，功能开发在 `feature/*` 分支进行，完成后合并。
-
-> 以下代码为上游 README 原文。
 
 ---
 
