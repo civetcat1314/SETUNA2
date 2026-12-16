@@ -1,6 +1,6 @@
 # 免责声明
 - [官方网站](http://www.clearunit.com/clearup/setuna2)（地址已挂）
-- 官方已不再维护该软件，本人基于高分屏截图不全原因，优化并维护该软件，如有侵权请联系删除！
+- 官方已不再维护该软件，本人基于[tylearymf/SETUNA2](https://github.com/tylearymf/SETUNA2) 这个开源仓库让ai修改了代码，如有侵权请联系删除！
 
 ---
 ## V3.5 版本修改的内容说明【这个版本完全是我自己根据需求让AI改的】
