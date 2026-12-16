@@ -105,6 +105,7 @@ namespace SETUNA
             setunaIconMenu.Items.Add(new ToolStripSeparator());
             setunaIconMenu.Items.Add(new CCaptureStyle().GetToolStrip());
             setunaIconMenu.Items.Add(new CPasteStyle().GetToolStrip());
+            setunaIconMenu.Items.Add(CreateOpenReferenceImageMenuItem());
             setunaIconMenu.Items.Add(new ToolStripSeparator());
             setunaIconMenu.Items.Add(new CShowVersionStyle().GetToolStrip());
             setunaIconMenu.Items.Add(new COptionStyle().GetToolStrip());
@@ -524,6 +525,82 @@ namespace SETUNA
             StartCapture();
         }
 
+        private static bool IsImageFile(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            var ext = Path.GetExtension(path);
+            if (string.IsNullOrEmpty(ext)) return false;
+            switch (ext.ToLowerInvariant())
+            {
+                case ".png":
+                case ".jpg":
+                case ".jpeg":
+                case ".bmp":
+                case ".gif":
+                case ".webp":
+                case ".svg":
+                case ".psd":
+                case ".ico":
+                case ".tga":
+                case ".tif":
+                case ".tiff":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private void button1_DragEnter(object sender, DragEventArgs e)
+        {
+            if (e.Data.GetDataPresent(DataFormats.FileDrop))
+            {
+                var files = (string[])e.Data.GetData(DataFormats.FileDrop);
+                e.Effect = files != null && Array.Exists(files, IsImageFile)
+                    ? DragDropEffects.Copy
+                    : DragDropEffects.None;
+            }
+            else
+            {
+                e.Effect = DragDropEffects.None;
+            }
+        }
+
+        private void button1_DragDrop(object sender, DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+            var files = (string[])e.Data.GetData(DataFormats.FileDrop);
+            if (files == null) return;
+            foreach (var path in files)
+            {
+                if (IsImageFile(path))
+                {
+                    scrapBook.AddDragImageFileName(path);
+                }
+            }
+        }
+
+        private ToolStripMenuItem CreateOpenReferenceImageMenuItem()
+        {
+            var item = new ToolStripMenuItem("打开参考图");
+            item.Click += OpenReferenceImageMenuItem_Click;
+            return item;
+        }
+
+        private void OpenReferenceImageMenuItem_Click(object sender, EventArgs e)
+        {
+            using (var dialog = new OpenFileDialog())
+            {
+                dialog.Title = "打开参考图";
+                dialog.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+                dialog.Filter = "图片文件|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.svg;*.psd;*.ico;*.tga;*.tif;*.tiff|所有文件 (*.*)|*.*";
+                dialog.Multiselect = false;
+                if (dialog.ShowDialog() == DialogResult.OK)
+                {
+                    AddImageList(new ScrapSourcePath(dialog.FileName));
+                }
+            }
+        }
+
         // Token: 0x06000208 RID: 520 RVA: 0x0000B10A File Offset: 0x0000930A
         private void button4_Click(object sender, EventArgs e)
         {
@@ -654,10 +731,53 @@ namespace SETUNA
         public void ScrapMenuOpening(object sender, ScrapMenuArgs e)
         {
             subMenu.Scrap = e.scrap;
+            EnsureFocusZoomMenuItem();
             subMenu.Show(e.scrap, e.scrap.PointToClient(Cursor.Position));
 
             subMenu.MouseWheel -= SubMenu_MouseWheel;
             subMenu.MouseWheel += SubMenu_MouseWheel;
+        }
+
+        private void EnsureFocusZoomMenuItem()
+        {
+            var hasFocus = false;
+            var hasReset = false;
+            foreach (ToolStripItem item in subMenu.Items)
+            {
+                if (item.Name == "miFocusZoom") hasFocus = true;
+                if (item.Name == "miResetOriginal") hasReset = true;
+            }
+            if (!hasFocus)
+            {
+                var focusItem = new ToolStripMenuItem("焦点缩放");
+                focusItem.Name = "miFocusZoom";
+                focusItem.Click += FocusZoomMenuItem_Click;
+                subMenu.Items.Add(new ToolStripSeparator());
+                subMenu.Items.Add(focusItem);
+            }
+            if (!hasReset)
+            {
+                var resetItem = new ToolStripMenuItem("恢复原图大小");
+                resetItem.Name = "miResetOriginal";
+                resetItem.Click += ResetOriginalMenuItem_Click;
+                subMenu.Items.Add(resetItem);
+            }
+        }
+
+        private void FocusZoomMenuItem_Click(object sender, EventArgs e)
+        {
+            if (subMenu.Scrap != null)
+            {
+                subMenu.Scrap.EnterFocusZoomMode();
+            }
+        }
+
+        private void ResetOriginalMenuItem_Click(object sender, EventArgs e)
+        {
+            if (subMenu.Scrap != null)
+            {
+                subMenu.Scrap.ResetToOriginalSize();
+            }
         }
 
         private void SubMenu_MouseWheel(object sender, MouseEventArgs e)

@@ -13,7 +13,7 @@ using SETUNA.Main.StyleItems;
 namespace SETUNA.Main
 {
     // Token: 0x02000008 RID: 8
-    public sealed partial class ScrapBase : BaseForm
+    public sealed partial class ScrapBase : BaseForm, IMessageFilter
     {
         // Token: 0x14000001 RID: 1
         // (add) Token: 0x06000037 RID: 55 RVA: 0x00003461 File Offset: 0x00001661
@@ -452,27 +452,66 @@ namespace SETUNA.Main
             base.Height = imgView.Height + (Padding.Top + Padding.Bottom);
         }
 
+        // 图片在窗口内的等比适配显示区（contain，居中）
+        private Rectangle GetImageDisplayRect()
+        {
+            var innerW = Width - Padding.Horizontal;
+            var innerH = Height - Padding.Vertical;
+            if (imgView == null || innerW <= 0 || innerH <= 0)
+            {
+                return Rectangle.Empty;
+            }
+
+            var scale = Math.Min(innerW / (double)imgView.Width, innerH / (double)imgView.Height);
+            var w = Math.Max(1, (int)Math.Round(imgView.Width * scale));
+            var h = Math.Max(1, (int)Math.Round(imgView.Height * scale));
+            var x = Padding.Left + (innerW - w) / 2;
+            var y = Padding.Top + (innerH - h) / 2;
+            return new Rectangle(x, y, w, h);
+        }
+
         // Token: 0x06000065 RID: 101 RVA: 0x00003FC4 File Offset: 0x000021C4
         protected override void OnPaint(PaintEventArgs e)
         {
             //var width = (int)(imgView.Width * (_scale / 100f));
             //var height = (int)(imgView.Height * (_scale / 100f));
-            var all = Padding.All;
             e.Graphics.InterpolationMode = _interpolationmode;
             //e.Graphics.DrawImage(imgView, all, all, width, height);
 
-            if (Mainform.Instance.optSetuna.Setuna.BackgroundTransparentEnabled)
+            if (_focusZoomMode || _viewZoom != 1.0 || _viewOrigin != PointF.Empty)
             {
-                e.Graphics.Clear(Color.Green);
-                TransparencyKey = Color.Green;
-
-                e.Graphics.DrawImage(imgView, all, all, Width - all * 2, Height - all * 2);
+                PaintFocusView(e.Graphics);
             }
             else
             {
-                e.Graphics.Clear(Color.White);
+                var innerW = Width - Padding.Horizontal;
+                var innerH = Height - Padding.Vertical;
+                var view = GetImageDisplayRect();
+                var hasLetterbox = imgView != null && view.Width > 0 && (view.Width < innerW || view.Height < innerH);
+                if (Mainform.Instance.optSetuna.Setuna.BackgroundTransparentEnabled)
+                {
+                    e.Graphics.Clear(Color.Green);
+                    TransparencyKey = Color.Green;
+                }
+                else
+                {
+                    e.Graphics.Clear(hasLetterbox ? LetterboxColor : Color.White);
+                }
 
-                e.Graphics.DrawImage(imgView, all, all, Width, Height);
+                if (imgView != null && view.Width > 0 && view.Height > 0)
+                {
+                    e.Graphics.DrawImage(imgView, view);
+                }
+            }
+
+            if (_focusZoomMode)
+            {
+                DrawFocusDot(e.Graphics);
+            }
+
+            if (_showResizeFrame)
+            {
+                DrawResizeFrame(e.Graphics);
             }
 
             if (!_solidframe)
@@ -537,6 +576,7 @@ namespace SETUNA.Main
         // Token: 0x0600006B RID: 107 RVA: 0x000041C9 File Offset: 0x000023C9
         protected override void OnClosed(EventArgs e)
         {
+            Application.RemoveMessageFilter(this);
             ImageAllDispose();
             _applyFinished = null;
 
@@ -640,6 +680,11 @@ namespace SETUNA.Main
             _dragmode = true;
             _dragpoint = pt;
             _saveopacity = Opacity;
+            if (_showResizeFrame)
+            {
+                _showResizeFrame = false;
+                Invalidate();
+            }
             base.SuspendLayout();
             Opacity = 0.5;
             base.ResumeLayout();
@@ -667,8 +712,15 @@ namespace SETUNA.Main
         // Token: 0x06000079 RID: 121 RVA: 0x000043F9 File Offset: 0x000025F9
         private void pnlImg_MouseDown(object sender, MouseEventArgs e)
         {
+            if (_focusZoomMode) return;
             if (e.Button == MouseButtons.Left)
             {
+                var corner = HitTestResizeCorner(e.Location);
+                if (corner != ResizeCorner.None)
+                {
+                    StartResize(corner);
+                    return;
+                }
                 DragStart(e.Location);
             }
         }
@@ -676,15 +728,481 @@ namespace SETUNA.Main
         // Token: 0x0600007A RID: 122 RVA: 0x00004414 File Offset: 0x00002614
         private void pnlImg_MouseMove(object sender, MouseEventArgs e)
         {
+            if (_focusZoomMode)
+            {
+                _focusPoint = e.Location;
+                Invalidate();
+                return;
+            }
+            if (_isResizing)
+            {
+                ResizeMove();
+                return;
+            }
             DragMove(e.Location);
+            if (!_dragmode)
+            {
+                UpdateResizeHover(e.Location);
+            }
         }
 
         // Token: 0x0600007B RID: 123 RVA: 0x00004422 File Offset: 0x00002622
         private void pnlImg_MouseUp(object sender, MouseEventArgs e)
         {
+            if (_focusZoomMode) return;
             if (e.Button == MouseButtons.Left)
             {
-                DragEnd();
+                if (_isResizing)
+                {
+                    EndResize();
+                }
+                else
+                {
+                    DragEnd();
+                }
+            }
+        }
+
+        private ResizeCorner HitTestResizeCorner(Point pt)
+        {
+            var leftCorner = pt.X <= ResizeCornerHitSize;
+            var rightCorner = pt.X >= Width - ResizeCornerHitSize;
+            var topCorner = pt.Y <= ResizeCornerHitSize;
+            var bottomCorner = pt.Y >= Height - ResizeCornerHitSize;
+            if (leftCorner && topCorner)
+            {
+                return ResizeCorner.TopLeft;
+            }
+            if (rightCorner && topCorner)
+            {
+                return ResizeCorner.TopRight;
+            }
+            if (leftCorner && bottomCorner)
+            {
+                return ResizeCorner.BottomLeft;
+            }
+            if (rightCorner && bottomCorner)
+            {
+                return ResizeCorner.BottomRight;
+            }
+
+            var nearLeft = pt.X <= ResizeEdgeHitSize;
+            var nearRight = pt.X >= Width - ResizeEdgeHitSize;
+            var nearTop = pt.Y <= ResizeEdgeHitSize;
+            var nearBottom = pt.Y >= Height - ResizeEdgeHitSize;
+            if (nearTop && !leftCorner && !rightCorner)
+            {
+                return ResizeCorner.Top;
+            }
+            if (nearBottom && !leftCorner && !rightCorner)
+            {
+                return ResizeCorner.Bottom;
+            }
+            if (nearLeft && !topCorner && !bottomCorner)
+            {
+                return ResizeCorner.Left;
+            }
+            if (nearRight && !topCorner && !bottomCorner)
+            {
+                return ResizeCorner.Right;
+            }
+            return ResizeCorner.None;
+        }
+
+        private bool IsNearResizeBoundary(Point pt)
+        {
+            return pt.X <= ResizeHoverZone || pt.Y <= ResizeHoverZone ||
+                   pt.X >= Width - ResizeHoverZone || pt.Y >= Height - ResizeHoverZone;
+        }
+
+        private void UpdateResizeHover(Point pt)
+        {
+            var corner = HitTestResizeCorner(pt);
+            if (corner != _resizeCorner)
+            {
+                _resizeCorner = corner;
+                if (corner == ResizeCorner.TopLeft || corner == ResizeCorner.BottomRight)
+                {
+                    Cursor = Cursors.SizeNWSE;
+                }
+                else if (corner == ResizeCorner.TopRight || corner == ResizeCorner.BottomLeft)
+                {
+                    Cursor = Cursors.SizeNESW;
+                }
+                else if (corner == ResizeCorner.Top || corner == ResizeCorner.Bottom)
+                {
+                    Cursor = Cursors.SizeNS;
+                }
+                else if (corner == ResizeCorner.Left || corner == ResizeCorner.Right)
+                {
+                    Cursor = Cursors.SizeWE;
+                }
+                else
+                {
+                    Cursor = Cursors.Default;
+                }
+            }
+            var show = IsNearResizeBoundary(pt);
+            if (show != _showResizeFrame)
+            {
+                _showResizeFrame = show;
+                Invalidate();
+            }
+        }
+
+        private void HideResizeHover()
+        {
+            if (_showResizeFrame || _resizeCorner != ResizeCorner.None)
+            {
+                _showResizeFrame = false;
+                _resizeCorner = ResizeCorner.None;
+                Cursor = Cursors.Default;
+                Invalidate();
+            }
+        }
+
+        private void StartResize(ResizeCorner corner)
+        {
+            _isResizing = true;
+            _resizeCorner = corner;
+            _showResizeFrame = true;
+            _resizeStartBounds = Bounds;
+            if (IsCornerHandle(corner))
+            {
+                NormalizeBoundsForCornerResize(corner);
+            }
+            Invalidate();
+        }
+
+        // 自由变形后拖角：先把外框收回图片等比（以当前图片适配尺寸为基准），锚定对角
+        private void NormalizeBoundsForCornerResize(ResizeCorner corner)
+        {
+            if (imgView == null) return;
+            var fit = GetImageDisplayRect();
+            if (fit.Width <= 0 || fit.Height <= 0) return;
+
+            var b = _resizeStartBounds;
+            var padL = Padding.Left;
+            var padT = Padding.Top;
+            var padH = Padding.Horizontal;
+            var padV = Padding.Vertical;
+            var innerLeft0 = b.Left + padL;
+            var innerTop0 = b.Top + padT;
+            var innerRight0 = innerLeft0 + (b.Width - padH);
+            var innerBottom0 = innerTop0 + (b.Height - padV);
+
+            int newLeft, newTop;
+            switch (corner)
+            {
+                case ResizeCorner.TopLeft:
+                    newLeft = innerRight0 - fit.Width;
+                    newTop = innerBottom0 - fit.Height;
+                    break;
+                case ResizeCorner.TopRight:
+                    newLeft = innerLeft0;
+                    newTop = innerBottom0 - fit.Height;
+                    break;
+                case ResizeCorner.BottomLeft:
+                    newLeft = innerRight0 - fit.Width;
+                    newTop = innerTop0;
+                    break;
+                default:
+                    newLeft = innerLeft0;
+                    newTop = innerTop0;
+                    break;
+            }
+
+            var nb = new Rectangle(newLeft - padL, newTop - padT, fit.Width + padH, fit.Height + padV);
+            if (nb != b)
+            {
+                _resizeStartBounds = nb;
+                SetBoundsCore(nb.Left, nb.Top, nb.Width, nb.Height, BoundsSpecified.All);
+                _scale = (int)Math.Round(fit.Width / (double)imgView.Width * 100.0);
+            }
+        }
+
+        private void ResizeMove()
+        {
+            if (!_isResizing) return;
+            if (IsCornerHandle(_resizeCorner))
+            {
+                ResizeMoveCorner();
+            }
+            else
+            {
+                ResizeMoveEdge();
+            }
+        }
+
+        // 四角：等比缩放（外框保持图片比例）
+        private void ResizeMoveCorner()
+        {
+            var padL = Padding.Left;
+            var padT = Padding.Top;
+            var padH = Padding.Horizontal;
+            var padV = Padding.Vertical;
+            float iw0 = _resizeStartBounds.Width - padH;
+            float ih0 = _resizeStartBounds.Height - padV;
+            if (iw0 <= 0 || ih0 <= 0) return;
+
+            float innerLeft0 = _resizeStartBounds.Left + padL;
+            float innerTop0 = _resizeStartBounds.Top + padT;
+            float innerRight0 = innerLeft0 + iw0;
+            float innerBottom0 = innerTop0 + ih0;
+            var mouse = Cursor.Position;
+            float anchorX, anchorY, dx, dy;
+            switch (_resizeCorner)
+            {
+                case ResizeCorner.TopLeft:
+                    anchorX = innerRight0; anchorY = innerBottom0;
+                    dx = anchorX - mouse.X; dy = anchorY - mouse.Y;
+                    break;
+                case ResizeCorner.TopRight:
+                    anchorX = innerLeft0; anchorY = innerBottom0;
+                    dx = mouse.X - anchorX; dy = anchorY - mouse.Y;
+                    break;
+                case ResizeCorner.BottomLeft:
+                    anchorX = innerRight0; anchorY = innerTop0;
+                    dx = anchorX - mouse.X; dy = mouse.Y - anchorY;
+                    break;
+                default:
+                    anchorX = innerLeft0; anchorY = innerTop0;
+                    dx = mouse.X - anchorX; dy = mouse.Y - anchorY;
+                    break;
+            }
+
+            var factor = (dx * iw0 + dy * ih0) / ((double)iw0 * iw0 + (double)ih0 * ih0);
+            // 显示比例限制在 10% ~ 200%（与现有固定缩放范围一致）
+            var minFactor = (imgView.Width * 0.10) / iw0;
+            var maxFactor = (imgView.Width * 2.00) / iw0;
+            if (factor < minFactor) factor = minFactor;
+            if (factor > maxFactor) factor = maxFactor;
+
+            var newInnerW = (int)Math.Round(iw0 * factor);
+            var newInnerH = (int)Math.Round(ih0 * factor);
+            if (newInnerW < 1) newInnerW = 1;
+            if (newInnerH < 1) newInnerH = 1;
+            var newW = newInnerW + padH;
+            var newH = newInnerH + padV;
+
+            int newLeft, newTop;
+            switch (_resizeCorner)
+            {
+                case ResizeCorner.TopLeft:
+                    newLeft = (int)Math.Round(anchorX - newInnerW - padL);
+                    newTop = (int)Math.Round(anchorY - newInnerH - padT);
+                    break;
+                case ResizeCorner.TopRight:
+                    newLeft = (int)Math.Round(anchorX - padL);
+                    newTop = (int)Math.Round(anchorY - newInnerH - padT);
+                    break;
+                case ResizeCorner.BottomLeft:
+                    newLeft = (int)Math.Round(anchorX - newInnerW - padL);
+                    newTop = (int)Math.Round(anchorY - padT);
+                    break;
+                default:
+                    newLeft = (int)Math.Round(anchorX - padL);
+                    newTop = (int)Math.Round(anchorY - padT);
+                    break;
+            }
+
+            var newBounds = new Rectangle(newLeft, newTop, newW, newH);
+            if (Bounds != newBounds)
+            {
+                SetBoundsCore(newLeft, newTop, newW, newH, BoundsSpecified.All);
+                _scale = (int)Math.Round(newInnerW / (double)imgView.Width * 100.0);
+                Refresh();
+            }
+        }
+
+        // 四边：自由变形（只改单边，外框比例任意；图片在框内等比适配）
+        private void ResizeMoveEdge()
+        {
+            if (imgView == null) return;
+            var b = _resizeStartBounds;
+            var padH = Padding.Horizontal;
+            var padV = Padding.Vertical;
+            var mouse = Cursor.Position;
+            var left = b.Left;
+            var top = b.Top;
+            var right = b.Right;
+            var bottom = b.Bottom;
+            var minW = ResizeMinInner + padH;
+            var minH = ResizeMinInner + padV;
+
+            switch (_resizeCorner)
+            {
+                case ResizeCorner.Left:
+                    left = Math.Min(mouse.X, right - minW);
+                    break;
+                case ResizeCorner.Right:
+                    right = Math.Max(mouse.X, left + minW);
+                    break;
+                case ResizeCorner.Top:
+                    top = Math.Min(mouse.Y, bottom - minH);
+                    break;
+                case ResizeCorner.Bottom:
+                    bottom = Math.Max(mouse.Y, top + minH);
+                    break;
+            }
+
+            var nb = new Rectangle(left, top, right - left, bottom - top);
+            if (nb != Bounds)
+            {
+                SetBoundsCore(nb.Left, nb.Top, nb.Width, nb.Height, BoundsSpecified.All);
+                var fit = GetImageDisplayRect();
+                if (fit.Width > 0)
+                {
+                    _scale = (int)Math.Round(fit.Width / (double)imgView.Width * 100.0);
+                }
+                Refresh();
+            }
+        }
+
+        private void EndResize()
+        {
+            _isResizing = false;
+            _resizeCorner = ResizeCorner.None;
+            UpdateResizeHover(PointToClient(Cursor.Position));
+            Refresh();
+        }
+
+        private void DrawResizeFrame(Graphics g)
+        {
+            var color = Color.FromArgb(0, 120, 215);
+            using (var pen = new Pen(color, 1))
+            {
+                g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            }
+            var handle = ResizeHandleSize;
+            var midX = (Width - handle) / 2;
+            var midY = (Height - handle) / 2;
+            var rects = new[]
+            {
+                new Rectangle(0, 0, handle, handle),
+                new Rectangle(Width - handle, 0, handle, handle),
+                new Rectangle(0, Height - handle, handle, handle),
+                new Rectangle(Width - handle, Height - handle, handle, handle),
+                new Rectangle(midX, 0, handle, handle),
+                new Rectangle(midX, Height - handle, handle, handle),
+                new Rectangle(0, midY, handle, handle),
+                new Rectangle(Width - handle, midY, handle, handle),
+            };
+            using (var brush = new SolidBrush(Color.White))
+            using (var pen = new Pen(color, 1))
+            {
+                foreach (var r in rects)
+                {
+                    g.FillRectangle(brush, r);
+                    g.DrawRectangle(pen, r.X, r.Y, r.Width - 1, r.Height - 1);
+                }
+            }
+        }
+
+        public void EnterFocusZoomMode()
+        {
+            if (imgView == null) return;
+            _showResizeFrame = false;
+            _resizeCorner = ResizeCorner.None;
+            Cursor = Cursors.Default;
+            _focusZoomMode = true;
+            _focusPoint = PointToClient(Cursor.Position);
+            Application.AddMessageFilter(this);
+            Invalidate();
+        }
+
+        // 恢复原图大小：清除焦点缩放视图与自由变形，窗口回到原图像素尺寸（1:1、等比）
+        public void ResetToOriginalSize()
+        {
+            if (imgView == null) return;
+            if (_focusZoomMode)
+            {
+                ExitFocusZoomMode();
+            }
+            _viewZoom = 1.0;
+            _viewOrigin = PointF.Empty;
+            _showResizeFrame = false;
+            _resizeCorner = ResizeCorner.None;
+            _isResizing = false;
+            _scale = 100;
+            var w = imgView.Width + Padding.Horizontal;
+            var h = imgView.Height + Padding.Vertical;
+            SetBoundsCore(Left, Top, w, h, BoundsSpecified.All);
+            Refresh();
+        }
+
+        private void ExitFocusZoomMode()
+        {
+            if (!_focusZoomMode) return;
+            _focusZoomMode = false;
+            Application.RemoveMessageFilter(this);
+            // 保存当前显示比例：_viewZoom / _viewOrigin 保留，退出后仍按当前视图显示
+            Invalidate();
+        }
+
+        bool IMessageFilter.PreFilterMessage(ref Message m)
+        {
+            const int WM_MOUSEWHEEL = 0x020A;
+            if (m.Msg == WM_MOUSEWHEEL && _focusZoomMode)
+            {
+                var screenPos = Cursor.Position;
+                if (Bounds.Contains(screenPos))
+                {
+                    var delta = (short)((m.WParam.ToInt64() >> 16) & 0xFFFF);
+                    _focusPoint = PointToClient(screenPos);
+                    ApplyFocusZoom(delta);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void ApplyFocusZoom(int delta)
+        {
+            if (delta == 0) return;
+            var newZoom = _viewZoom * Math.Pow(FocusZoomStep, delta / 120.0);
+            if (newZoom < FocusZoomMin) newZoom = FocusZoomMin;
+            if (newZoom > FocusZoomMax) newZoom = FocusZoomMax;
+            if (Math.Abs(newZoom - _viewZoom) < 1e-9) return;
+
+            var ratio = newZoom / _viewZoom;
+            var fit = GetImageDisplayRect();
+            float px = _focusPoint.X - fit.Left;
+            float py = _focusPoint.Y - fit.Top;
+            _viewOrigin = new PointF(
+                (float)(px + (_viewOrigin.X - px) * ratio),
+                (float)(py + (_viewOrigin.Y - py) * ratio));
+            _viewZoom = newZoom;
+            if (Math.Abs(_viewZoom - 1.0) < 1e-6)
+            {
+                _viewZoom = 1.0;
+                _viewOrigin = PointF.Empty;
+            }
+            Invalidate();
+        }
+
+        private void PaintFocusView(Graphics g)
+        {
+            var innerW = Width - Padding.Horizontal;
+            var innerH = Height - Padding.Vertical;
+            if (innerW <= 0 || innerH <= 0) return;
+            g.Clear(LetterboxColor);
+            if (imgView == null) return;
+            var fit = GetImageDisplayRect();
+            var dest = new RectangleF(
+                fit.Left + _viewOrigin.X,
+                fit.Top + _viewOrigin.Y,
+                (float)(fit.Width * _viewZoom),
+                (float)(fit.Height * _viewZoom));
+            g.DrawImage(imgView, dest, new RectangleF(0, 0, imgView.Width, imgView.Height), GraphicsUnit.Pixel);
+        }
+
+        private void DrawFocusDot(Graphics g)
+        {
+            if (!ClientRectangle.Contains(_focusPoint)) return;
+            using (var brush = new SolidBrush(Color.Red))
+            {
+                g.FillEllipse(brush, _focusPoint.X - FocusDotSize / 2f, _focusPoint.Y - FocusDotSize / 2f, FocusDotSize, FocusDotSize);
             }
         }
 
@@ -749,6 +1267,14 @@ namespace SETUNA.Main
         // Token: 0x06000081 RID: 129 RVA: 0x000045A7 File Offset: 0x000027A7
         private void ScrapBase_MouseLeave(object sender, EventArgs e)
         {
+            if (_focusZoomMode)
+            {
+                ExitFocusZoomMode();
+            }
+            if (!_isResizing)
+            {
+                HideResizeHover();
+            }
             _isMouseEnter = false;
             if (!Focused && ScrapInactiveOutEvent != null)
             {
@@ -937,6 +1463,7 @@ namespace SETUNA.Main
         // Token: 0x06000089 RID: 137 RVA: 0x000047E0 File Offset: 0x000029E0
         private void ScrapBase_MouseDoubleClick(object sender, MouseEventArgs e)
         {
+            if (_focusZoomMode) return;
             Manager.WClickStyle(this, e.Location);
         }
 
@@ -1106,6 +1633,47 @@ namespace SETUNA.Main
         public delegate void ScrapSubMenuHandler(object sender, ScrapMenuArgs e);
 
         private bool _visible = true;
+
+        private const int ResizeHoverZone = 12;
+        private const int ResizeHandleSize = 8;
+        private const int ResizeCornerHitSize = 14;
+        private const int ResizeEdgeHitSize = 8;
+        private const int ResizeMinInner = 24;
+        private static readonly Color LetterboxColor = Color.FromArgb(0x71, 0x71, 0x71);
+
+        private bool _showResizeFrame;
+        private ResizeCorner _resizeCorner;
+        private bool _isResizing;
+        private Rectangle _resizeStartBounds;
+
+        private const double FocusZoomStep = 1.2;
+        private const double FocusZoomMin = 0.1;
+        private const double FocusZoomMax = 10.0;
+        private const float FocusDotSize = 6f;
+
+        private bool _focusZoomMode;
+        private Point _focusPoint;
+        private double _viewZoom = 1.0;
+        private PointF _viewOrigin = PointF.Empty;
+
+        private enum ResizeCorner
+        {
+            None,
+            TopLeft,
+            Top,
+            TopRight,
+            Right,
+            BottomRight,
+            Bottom,
+            BottomLeft,
+            Left,
+        }
+
+        private static bool IsCornerHandle(ResizeCorner corner)
+        {
+            return corner == ResizeCorner.TopLeft || corner == ResizeCorner.TopRight ||
+                   corner == ResizeCorner.BottomLeft || corner == ResizeCorner.BottomRight;
+        }
 
     }
 }
