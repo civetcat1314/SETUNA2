@@ -1,3 +1,36 @@
+# SETUNA2 — civetcat1314 fork（参考图增强版）
+
+> 本仓库 fork 自 [tylearymf/SETUNA2](https://github.com/tylearymf/SETUNA2)。
+> 当前开发分支：`feature/reference-image-enhancements`（基于 `master`）。
+> 迭代目标：在原截图工具基础上，增强「参考图」的打开、缩放与焦点查看能力。
+
+## 本次迭代功能（v3.5）
+
+| # | 功能 | 状态 |
+|---|------|------|
+| 1 | 拖拽图片到「截取」按钮区域，直接打开为悬浮参考图 | 已实现 |
+| 2 | 右键菜单新增「打开参考图」（默认打开系统「图片」文件夹） | 已实现 |
+| 3 | 图片边界变形框：四角拖拽等比缩放；四边拖拽自由变形（外框任意比例、图片保持比例适配，留白填 `#717171`） | 已实现 |
+| 4 | 「焦点缩放」：边框不变，以鼠标为焦点在框内缩放；缩小补灰 `#717171` | 已实现 |
+| 5 | 图片右键菜单「焦点缩放」下方新增「恢复原图大小」：恢复 1:1 像素尺寸与原始比例 | 已实现 |
+
+完整需求与已确认的 9 项细节见 Obsidian 笔记：`setuna V3.5 需求迭代.md`。
+
+## 开发初始化
+
+- **运行环境**：Windows 10 14393+，.NET Framework 4.7。
+- **编辑器**：VSCode（C# 扩展）或 Visual Studio。
+- **构建平台**：先切到 **x86**，按 F5 启动一次工程（详见 `初始配置.txt`）。
+- **命令行构建**（可选）：
+  ```
+  msbuild SETUNA.sln /p:Configuration=Debug /p:Platform=x86
+  ```
+- **分支策略**：`master` 保持与上游同步，功能开发在 `feature/*` 分支进行，完成后合并。
+
+> 以下代码为上游 README 原文。
+
+---
+
 # 免责声明
 - [官方网站](http://www.clearunit.com/clearup/setuna2)（地址已挂）
 - 官方已不再维护该软件，本人基于[tylearymf/SETUNA2](https://github.com/tylearymf/SETUNA2) 这个开源仓库让ai修改了代码，如有侵权请联系删除！
