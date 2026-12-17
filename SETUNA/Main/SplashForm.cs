@@ -11,7 +11,7 @@ namespace SETUNA.Main
         {
             InitializeComponent();
 
-            lblVer.Text = base.ProductName + " " + Application.ProductVersion;
+            lblVer.Text = base.ProductName + " V" + Application.ProductVersion;
             label1.Text = URLUtils.NewURL;
         }
 

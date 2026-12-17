@@ -1,8 +1,8 @@
 # 更新日志
 
-本项目版本采用语义化版本（SemVer）。当前分支：`feature/reference-image-enhancements`。
+本项目版本采用语义化版本（SemVer）。当前分支：`master`。
 
-## [未发布] — v3.5 参考图增强（2026-12-16，待提交）
+## [3.5.0] — v3.5 参考图增强与版本品牌化（2026-12-17）
 
 ### 新增功能
 
@@ -25,6 +25,13 @@
 - **「恢复原图大小」**（`ScrapBase.cs` / `Mainform.cs`）
   - 位于图片右键菜单「焦点缩放」下方；退出焦点缩放视图并清除自由变形，恢复原图像素尺寸（1:1、原比例），左上角位置不变。
 
+### 版本与品牌
+
+- `Properties/AssemblyInfo.cs`：`AssemblyVersion` `3.0.0.6` → `3.5.0.0`，`AssemblyInformationalVersion` `3.0` → `3.5`。
+- 启动界面（`SplashForm.cs`）：版本文字改为 `SETUNA V3.5`。
+- 项目地址（`URLUtils.NewURL`）：改为 `https://github.com/civetcat1314/SETUNA2`（启动界面地址与选项页链接共用）。
+- 选项 → 常规 → 信息（`OptionForm.cs`）：改为 `优化版本 By Civetcat1314  Version： 3.5.0.0`。
+
 ### 文档
 
 - `README.md`：顶部 fork 说明、v3.5 功能状态表（1~5 已实现）、开发初始化与构建命令。
@@ -45,7 +52,7 @@
 - 自由变形后若重新应用「边距样式」，窗口会按当前显示比例重置回等比框。
 - 主窗体右键与托盘图标右键共用 `setunaIconMenu`，「打开参考图」两处都出现（已确认）。
 
-## [3.5.0] - fork 基线
+## [fork 基线] - 2026-12-16
 
 - 从上游 `tylearymf/SETUNA2` fork，基于 `master`（commit `794e956`）。
 - 保留上游全部功能，开始在 `feature/*` 分支做参考图增强迭代。
