@@ -1,6 +1,7 @@
-# SETUNA2 — civetcat1314 fork（参考图增强版）
+# SETUNA2-Pro — civetcat1314 fork（参考图增强版）
 
 > 本仓库 fork 自 [tylearymf/SETUNA2](https://github.com/tylearymf/SETUNA2)。
+> 本仓库地址：https://github.com/civetcat1314/SETUNA2-Pro
 > 当前开发分支：`master`（功能已在 `feature/reference-image-enhancements` 完成并合并）。
 > 迭代目标：在原截图工具基础上，增强「参考图」的打开、缩放与焦点查看能力。
 

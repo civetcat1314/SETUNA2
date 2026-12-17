@@ -29,7 +29,7 @@
 
 - `Properties/AssemblyInfo.cs`：`AssemblyVersion` `3.0.0.6` → `3.5.0.0`，`AssemblyInformationalVersion` `3.0` → `3.5`。
 - 启动界面（`SplashForm.cs`）：版本文字改为 `SETUNA V3.5`。
-- 项目地址（`URLUtils.NewURL`）：改为 `https://github.com/civetcat1314/SETUNA2`（启动界面地址与选项页链接共用）。
+- 项目地址（`URLUtils.NewURL`）：改为 `https://github.com/civetcat1314/SETUNA2-Pro`（启动界面地址与选项页链接共用；2026-12-17 仓库更名为 SETUNA2-Pro 后同步）。
 - 选项 → 常规 → 信息（`OptionForm.cs`）：改为 `优化版本 By Civetcat1314  Version： 3.5.0.0`。
 
 ### 文档
